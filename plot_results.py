@@ -14,7 +14,6 @@ def main():
     modes = df["Mode"].unique()
     sizes = sorted(df["MatrixSize"].unique())
 
-    # Цветовая палитра и маркеры для 5 режимов
     style_map = {
         "Single-Core (SMT OFF)": {"color": "#1f77b4", "marker": "o", "ls": "--"},
         "Single-Core (SMT ON)":  {"color": "#aec7e8", "marker": "s", "ls": ":"},
@@ -23,7 +22,6 @@ def main():
         "iGPU Compute (OpenCL)": {"color": "#d95f02", "marker": "*", "ls": "-"}
     }
 
-    # --- 1. График производительности (GFLOPS) ---
     fig1, ax1 = plt.subplots(figsize=(8, 6))
 
     for mode in modes:
@@ -55,7 +53,6 @@ def main():
     plt.close(fig1)
     print(f"График производительности сохранен в: {output_gflops}")
 
-    # --- 2. График времени выполнения (мс, лог-шкала) ---
     fig2, ax2 = plt.subplots(figsize=(8, 6))
 
     for mode in modes:

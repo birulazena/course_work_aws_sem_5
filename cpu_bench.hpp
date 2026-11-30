@@ -47,8 +47,6 @@ struct Matrix {
     }
   }
 
-  // Контрольная сумма диагонали для предотвращения оптимизации мертвого кода
-  // компилятором
   float checksum() const {
     float sum = 0.0f;
     for (int i = 0; i < n; ++i) {
@@ -93,10 +91,8 @@ class CpuBenchmark {
     for (int t = 0; t < num_threads; ++t) {
       int cpu_id = cpu_ids[t];
       workers.emplace_back([&, t, cpu_id]() {
-        // Привязываем поток к целевому логическому CPU
         CpuTopology::pin_current_thread(cpu_id);
 
-        // Ожидаем отмашки старта таймера
         while (!start_flag.load(std::memory_order_acquire)) {
 #if defined(__x86_64__) || defined(_M_X64)
           __builtin_ia32_pause();
@@ -123,7 +119,6 @@ class CpuBenchmark {
       });
     }
 
-    // Запуск замера времени после готовности и привязки всех потоков
     auto t_start = std::chrono::high_resolution_clock::now();
     start_flag.store(true, std::memory_order_release);
 
@@ -135,7 +130,6 @@ class CpuBenchmark {
     std::chrono::duration<double, std::milli> diff = t_end - t_start;
     double elapsed_ms = diff.count();
 
-    // 2 * N^3 операций на одно перемножение (умножение + сложение)
     double total_ops = 2.0 * static_cast<double>(n) * n * n * iters;
     double gflops = (total_ops / (elapsed_ms * 1e-3)) / 1e9;
 

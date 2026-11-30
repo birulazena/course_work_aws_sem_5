@@ -40,11 +40,9 @@ class CpuTopology {
       std::string sys_path =
           "/sys/devices/system/cpu/cpu" + std::to_string(cpu);
 
-      // Читаем список потоков-собратьев (thread siblings)
       std::string siblings_file = sys_path + "/topology/thread_siblings_list";
       std::ifstream f_sib(siblings_file);
       if (!f_sib.is_open()) {
-        // В ядре 6.x путь может быть core_cpus_list
         siblings_file = sys_path + "/topology/core_cpus_list";
         f_sib.open(siblings_file);
       }
@@ -58,14 +56,12 @@ class CpuTopology {
         siblings.push_back(cpu);
       }
 
-      // Читаем core_id
       int core_id = cpu;
       std::ifstream f_cid(sys_path + "/topology/core_id");
       if (f_cid.is_open()) {
         f_cid >> core_id;
       }
 
-      // Читаем максимальную частоту для различения P/E-ядер
       unsigned long max_freq = 0;
       std::ifstream f_freq(sys_path + "/cpufreq/cpuinfo_max_freq");
       if (f_freq.is_open()) {
@@ -84,7 +80,6 @@ class CpuTopology {
       topo.cores.push_back(pcore);
     }
 
-    // Если sysfs недоступен, фоллбэк на плоскую структуру
     if (topo.cores.empty()) {
       for (int i = 0; i < topo.total_logical_cpus; ++i) {
         PhysicalCore p;
@@ -94,9 +89,6 @@ class CpuTopology {
       }
     }
 
-    // Сортировка: производительные ядра (с SMT и высокой частотой) идут
-    // первыми. Это гарантирует выбор P-core на Intel i7-12700H и валидного ядра
-    // на AMD Ryzen.
     std::sort(topo.cores.begin(), topo.cores.end(),
               [](const PhysicalCore& a, const PhysicalCore& b) {
                 if (a.logical_cpus.size() != b.logical_cpus.size()) {
@@ -108,19 +100,15 @@ class CpuTopology {
     return topo;
   }
 
-  // Режим 1: 1 поток на 1 физическое ядро (P-core на Intel)
   std::vector<int> get_mode1_cpus() const { return {cores[0].logical_cpus[0]}; }
 
-  // Режим 2: 2 потока на то же физическое ядро (оба его SMT потока)
   std::vector<int> get_mode2_cpus() const {
     if (cores[0].logical_cpus.size() >= 2) {
       return {cores[0].logical_cpus[0], cores[0].logical_cpus[1]};
     }
-    // Фоллбэк, если SMT аппаратно отключен
     return {cores[0].logical_cpus[0]};
   }
 
-  // Режим 3: строго по 1 потоку на каждое физическое ядро (SMT OFF)
   std::vector<int> get_mode3_cpus() const {
     std::vector<int> cpus;
     cpus.reserve(cores.size());
@@ -130,7 +118,6 @@ class CpuTopology {
     return cpus;
   }
 
-  // Режим 4: все логические ядра системы (все физические + гиперпотоки)
   std::vector<int> get_mode4_cpus() const {
     std::vector<int> cpus;
     cpus.reserve(total_logical_cpus);
