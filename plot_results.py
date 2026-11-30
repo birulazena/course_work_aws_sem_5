@@ -4,7 +4,7 @@ import pandas as pd
 import matplotlib.pyplot as plt
 
 def main():
-    csv_file = "benchmark_results.csv"
+    csv_file = "benchmark_results_ivan.csv"
     if not os.path.exists(csv_file):
         print(f"Ошибка: файл {csv_file} не найден. Сначала запустите C++ бенчмарк.")
         sys.exit(1)
@@ -13,8 +13,6 @@ def main():
 
     modes = df["Mode"].unique()
     sizes = sorted(df["MatrixSize"].unique())
-
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(15, 6))
 
     # Цветовая палитра и маркеры для 5 режимов
     style_map = {
@@ -25,7 +23,9 @@ def main():
         "iGPU Compute (OpenCL)": {"color": "#d95f02", "marker": "*", "ls": "-"}
     }
 
-    # 1. График производительности (GFLOPS)
+    # --- 1. График производительности (GFLOPS) ---
+    fig1, ax1 = plt.subplots(figsize=(8, 6))
+
     for mode in modes:
         sub_df = df[df["Mode"] == mode]
         style = style_map.get(mode, {"color": "gray", "marker": "x", "ls": "-"})
@@ -49,7 +49,15 @@ def main():
     ax1.grid(True, which="both", linestyle="--", alpha=0.5)
     ax1.legend(loc="best", fontsize=9)
 
-    # 2. График времени выполнения (мс, лог-шкала)
+    fig1.tight_layout()
+    output_gflops = "benchmark_gflops_ivan.png"
+    fig1.savefig(output_gflops, dpi=300)
+    plt.close(fig1)
+    print(f"График производительности сохранен в: {output_gflops}")
+
+    # --- 2. График времени выполнения (мс, лог-шкала) ---
+    fig2, ax2 = plt.subplots(figsize=(8, 6))
+
     for mode in modes:
         sub_df = df[df["Mode"] == mode]
         style = style_map.get(mode, {"color": "gray", "marker": "x", "ls": "-"})
@@ -74,10 +82,11 @@ def main():
     ax2.grid(True, which="both", linestyle="--", alpha=0.5)
     ax2.legend(loc="best", fontsize=9)
 
-    plt.tight_layout()
-    output_png = "benchmark_results.png"
-    plt.savefig(output_png, dpi=300)
-    print(f"График успешно сохранен в: {output_png}")
+    fig2.tight_layout()
+    output_time = "benchmark_time_ivan.png"
+    fig2.savefig(output_time, dpi=300)
+    plt.close(fig2)
+    print(f"График времени выполнения сохранен в: {output_time}")
 
 if __name__ == "__main__":
     main()

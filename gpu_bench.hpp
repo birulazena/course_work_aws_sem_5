@@ -1,5 +1,4 @@
 #pragma once
-
 #define CL_SILENCE_DEPRECATION
 #define CL_TARGET_OPENCL_VERSION 200
 
@@ -26,7 +25,6 @@ class GpuBenchmark {
   bool available = false;
 
   GpuBenchmark() { init_opencl(); }
-
   ~GpuBenchmark() { cleanup(); }
 
   BenchResult run(int n) {
@@ -37,14 +35,12 @@ class GpuBenchmark {
     Matrix A(n);
     Matrix B(n);
     Matrix C(n);
-
     A.init_a();
     B.init_b();
     C.zero();
 
     size_t bytes = sizeof(float) * static_cast<size_t>(n) * n;
     cl_int err;
-
     cl_mem d_a = clCreateBuffer(
         context, CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR, bytes, A.data, &err);
     cl_mem d_b = clCreateBuffer(
@@ -57,38 +53,27 @@ class GpuBenchmark {
     clSetKernelArg(kernel, 2, sizeof(cl_mem), &d_b);
     clSetKernelArg(kernel, 3, sizeof(cl_mem), &d_c);
 
-    // Локальный размер рабочей группы 16x16
     const size_t local_size[2] = {16, 16};
     const size_t total_n = ((static_cast<size_t>(n) + 15) / 16) * 16;
-
-    // Максимальное количество строк за один dispatch (кратно 16).
-    // 1024 строки гарантируют, что ни один запуск не превысит watchdog-таймаут
-    // amdgpu.
     const size_t CHUNK_ROWS = 1024;
 
-    // Вспомогательная лямбда для запуска вычислений по порциям
     auto dispatch_all = [&]() {
       for (size_t row_offset = 0; row_offset < total_n;
            row_offset += CHUNK_ROWS) {
         size_t current_chunk = std::min(CHUNK_ROWS, total_n - row_offset);
-
         size_t global_offset[2] = {0, row_offset};
         size_t global_size[2] = {total_n, current_chunk};
-
         clEnqueueNDRangeKernel(queue, kernel, 2, global_offset, global_size,
                                local_size, 0, nullptr, nullptr);
       }
     };
 
-    // Прогревочный прогон
     if (n < 4096) {
       dispatch_all();
       clFinish(queue);
     }
 
     const int iters = CpuBenchmark::get_iterations(n);
-
-    // Замер времени чистого выполнения на GPU
     auto t_start = std::chrono::high_resolution_clock::now();
     for (int it = 0; it < iters; ++it) {
       dispatch_all();
@@ -96,7 +81,6 @@ class GpuBenchmark {
     clFinish(queue);
     auto t_end = std::chrono::high_resolution_clock::now();
 
-    // Чтение результата
     clEnqueueReadBuffer(queue, d_c, CL_TRUE, 0, bytes, C.data, 0, nullptr,
                         nullptr);
 
@@ -116,12 +100,15 @@ class GpuBenchmark {
   void init_opencl() {
     cl_uint num_platforms = 0;
     clGetPlatformIDs(0, nullptr, &num_platforms);
-    if (num_platforms == 0) return;
+    if (num_platforms == 0) {
+      std::cerr << "[iGPU] OpenCL Error: No OpenCL platforms found. Install "
+                   "drivers.\n";
+      return;
+    }
 
     std::vector<cl_platform_id> platforms(num_platforms);
     clGetPlatformIDs(num_platforms, platforms.data(), nullptr);
 
-    // Поиск первого доступного GPU устройства
     for (auto p : platforms) {
       cl_uint num_devices = 0;
       if (clGetDeviceIDs(p, CL_DEVICE_TYPE_GPU, 0, nullptr, &num_devices) ==
@@ -135,11 +122,19 @@ class GpuBenchmark {
       }
     }
 
-    if (!device) return;
+    if (!device) {
+      std::cerr << "[iGPU] OpenCL Error: No compatible GPU devices found.\n";
+      return;
+    }
 
     char name[256];
     clGetDeviceInfo(device, CL_DEVICE_NAME, sizeof(name), name, nullptr);
     device_name = std::string(name);
+
+    size_t paren_pos = device_name.find(" (");
+    if (paren_pos != std::string::npos) {
+      device_name.erase(paren_pos);
+    }
 
     cl_int err;
     context = clCreateContext(nullptr, 1, &device, nullptr, nullptr, &err);
@@ -148,9 +143,11 @@ class GpuBenchmark {
     queue = clCreateCommandQueue(context, device, 0, &err);
     if (err != CL_SUCCESS) return;
 
-    // Загрузка исходного кода кернела
     std::ifstream k_file("cl_kernel.cl");
-    if (!k_file.is_open()) return;
+    if (!k_file.is_open()) {
+      std::cerr << "[iGPU] Error: Could not find 'cl_kernel.cl' file.\n";
+      return;
+    }
 
     std::stringstream ss;
     ss << k_file.rdbuf();
@@ -170,7 +167,7 @@ class GpuBenchmark {
       std::vector<char> log(log_size);
       clGetProgramBuildInfo(program, device, CL_PROGRAM_BUILD_LOG, log_size,
                             log.data(), nullptr);
-      std::cerr << "OpenCL Build Error:\n" << log.data() << std::endl;
+      std::cerr << "[iGPU] OpenCL Build Error:\n" << log.data() << std::endl;
       return;
     }
 
